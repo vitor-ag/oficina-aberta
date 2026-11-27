@@ -93,6 +93,7 @@ export function initializeHistory({ onOpen, onSessionExpired }) {
     setUser(nextUserId) {
       if (userId === nextUserId) return;
 
+      // Uma resposta em trânsito da conta anterior nunca deve preencher a lista da próxima.
       activeRequest?.abort();
       userId = nextUserId;
       nextCursor = null;

@@ -16,6 +16,7 @@ paymentsRouter.post('/', express.json({ limit: '8kb' }), async (request, respons
   }
 
   try {
+    // O valor da cobrança vem do catálogo do servidor, mesmo que o cliente envie um preço.
     const { rows: [workshop] } = await pool.query(
       'SELECT id, price_cents FROM workshops WHERE id = $1',
       [workshopId],
@@ -107,6 +108,7 @@ paymentsRouter.param('paymentId', (_request, response, next, paymentId) => {
 
 paymentsRouter.get('/:paymentId', async (request, response) => {
   try {
+    // O staging responde com exemplos de consulta. O último status confirmado fica no banco.
     const { rows: [payment] } = await pool.query(
       `SELECT id, workshop_id, amount_cents, pix_code, status, created_at
        FROM payments
@@ -163,6 +165,7 @@ paymentsRouter.post(
         return response.status(502).json({ error: 'Não foi possível simular o pagamento.' });
       }
 
+      // A condição no UPDATE protege o status final contra simulações simultâneas.
       const { rows: [payment] } = await pool.query(
         `UPDATE payments
          SET status = $2

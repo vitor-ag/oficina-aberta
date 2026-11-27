@@ -37,6 +37,7 @@ function readEmail(body) {
 }
 
 async function startSession(request, user) {
+  // Troca o identificador da sessão ao autenticar para impedir a fixação de sessão.
   await promisify(request.session.regenerate.bind(request.session))();
   request.session.user = user;
   await promisify(request.session.save.bind(request.session))();

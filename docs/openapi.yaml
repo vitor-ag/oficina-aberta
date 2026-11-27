@@ -1,0 +1,421 @@
+openapi: 3.1.0
+info:
+  title: Oficina Aberta API
+  version: 0.1.0
+  description: Catálogo, autenticação e pagamentos Pix no sandbox da Juntos Se Faz.
+servers:
+  - url: http://localhost:3001
+    description: Docker Compose
+  - url: http://localhost:3000
+    description: Express executado no host
+tags:
+  - name: Saúde
+  - name: Oficinas
+  - name: Sessão
+  - name: Pagamentos
+paths:
+  /api/health:
+    get:
+      tags: [Saúde]
+      operationId: checkHealth
+      summary: Verifica se a API responde
+      responses:
+        '200':
+          description: API disponível
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+              example: { status: ok }
+  /api/ready:
+    get:
+      tags: [Saúde]
+      operationId: checkReadiness
+      summary: Verifica a conexão com o PostgreSQL
+      responses:
+        '200':
+          description: Banco disponível
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+              example: { status: ready }
+        '503':
+          description: Banco indisponível
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+              example: { status: unavailable }
+  /api/workshops:
+    get:
+      tags: [Oficinas]
+      operationId: listWorkshops
+      summary: Lista as oficinas em ordem de data
+      responses:
+        '200':
+          description: Catálogo de oficinas
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [workshops]
+                properties:
+                  workshops:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Workshop'
+        '500':
+          $ref: '#/components/responses/Error'
+  /api/auth/register:
+    post:
+      tags: [Sessão]
+      operationId: register
+      summary: Cria uma conta e inicia uma sessão
+      requestBody:
+        $ref: '#/components/requestBodies/Credentials'
+      responses:
+        '201':
+          $ref: '#/components/responses/SessionCookie'
+        '400':
+          $ref: '#/components/responses/Error'
+        '409':
+          description: Já existe uma conta com o e-mail informado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/Error'
+  /api/auth/login:
+    post:
+      tags: [Sessão]
+      operationId: signIn
+      summary: Inicia uma sessão com e-mail e senha
+      requestBody:
+        $ref: '#/components/requestBodies/Credentials'
+      responses:
+        '200':
+          $ref: '#/components/responses/SessionCookie'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          description: E-mail ou senha inválidos
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/Error'
+  /api/auth/me:
+    get:
+      tags: [Sessão]
+      operationId: getSession
+      summary: Retorna a conta da sessão ou user nulo
+      responses:
+        '200':
+          $ref: '#/components/responses/Session'
+        '500':
+          $ref: '#/components/responses/Error'
+  /api/auth/logout:
+    post:
+      tags: [Sessão]
+      operationId: signOut
+      summary: Encerra a sessão e limpa o cookie
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, maxProperties: 0 }
+            example: {}
+      responses:
+        '200':
+          $ref: '#/components/responses/SessionCookie'
+        '415':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+  /api/payments:
+    get:
+      tags: [Pagamentos]
+      operationId: listPayments
+      summary: Lista os pagamentos da conta, dos mais recentes aos mais antigos
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: before
+          in: query
+          description: Cursor da página anterior, retornado em nextCursor
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Página do histórico da conta, com até 10 itens
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [payments, nextCursor]
+                properties:
+                  payments:
+                    type: array
+                    maxItems: 10
+                    items:
+                      $ref: '#/components/schemas/PaymentSummary'
+                  nextCursor:
+                    anyOf:
+                      - { type: string, format: uuid }
+                      - { type: 'null' }
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/AuthRequired'
+        '500':
+          $ref: '#/components/responses/Error'
+    post:
+      tags: [Pagamentos]
+      operationId: createPayment
+      summary: Cria um Pix pendente para a oficina selecionada
+      security:
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [workshopId]
+              properties:
+                workshopId: { type: integer, minimum: 1, maximum: 2147483647 }
+            example: { workshopId: 1 }
+      responses:
+        '201':
+          $ref: '#/components/responses/Payment'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/AuthRequired'
+        '404':
+          description: Oficina não encontrada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '502':
+          $ref: '#/components/responses/GatewayError'
+  /api/payments/{paymentId}:
+    parameters:
+      - $ref: '#/components/parameters/PaymentId'
+    get:
+      tags: [Pagamentos]
+      operationId: getPayment
+      summary: Consulta um pagamento da conta pelo ID local
+      security:
+        - SessionCookie: []
+      responses:
+        '200':
+          $ref: '#/components/responses/Payment'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/AuthRequired'
+        '404':
+          $ref: '#/components/responses/PaymentNotFound'
+        '500':
+          $ref: '#/components/responses/Error'
+  /api/payments/{paymentId}/simulate:
+    parameters:
+      - $ref: '#/components/parameters/PaymentId'
+    post:
+      tags: [Pagamentos]
+      operationId: simulatePayment
+      summary: Simula aprovação ou recusa de um pagamento pendente
+      security:
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [approved, declined] }
+            example: { status: approved }
+      responses:
+        '200':
+          $ref: '#/components/responses/Payment'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/AuthRequired'
+        '404':
+          $ref: '#/components/responses/PaymentNotFound'
+        '409':
+          description: O pagamento já foi finalizado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '502':
+          $ref: '#/components/responses/GatewayError'
+components:
+  securitySchemes:
+    SessionCookie:
+      type: apiKey
+      in: cookie
+      name: oficina.sid
+  parameters:
+    PaymentId:
+      name: paymentId
+      in: path
+      required: true
+      description: UUID gerado pela API da Oficina Aberta
+      schema: { type: string, format: uuid }
+  requestBodies:
+    Credentials:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [email, password]
+            properties:
+              email: { type: string, format: email, maxLength: 254 }
+              password: { type: string, minLength: 15, maxLength: 128, writeOnly: true }
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+    Health:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [ok, ready, unavailable] }
+    User:
+      type: object
+      required: [id, email]
+      properties:
+        id: { type: integer, minimum: 1 }
+        email: { type: string, format: email }
+    Session:
+      type: object
+      required: [user]
+      properties:
+        user:
+          anyOf:
+            - $ref: '#/components/schemas/User'
+            - { type: 'null' }
+    Workshop:
+      type: object
+      required: [id, name, description, starts_at, price_cents]
+      properties:
+        id: { type: integer, minimum: 1 }
+        name: { type: string }
+        description: { type: string }
+        starts_at: { type: string, format: date-time }
+        price_cents: { type: integer, minimum: 1 }
+    PaymentFields:
+      type: object
+      required: [id, amount_cents, status, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        amount_cents: { type: integer, minimum: 1 }
+        status: { type: string, enum: [pending, approved, declined] }
+        created_at: { type: string, format: date-time }
+    PaymentSummary:
+      allOf:
+        - $ref: '#/components/schemas/PaymentFields'
+        - type: object
+          required: [workshop_name]
+          properties:
+            workshop_name: { type: string }
+    Payment:
+      allOf:
+        - $ref: '#/components/schemas/PaymentFields'
+        - type: object
+          required: [workshop_id, pix_code]
+          properties:
+            workshop_id: { type: integer, minimum: 1 }
+            pix_code:
+              type: string
+              description: Código simulado do sandbox, sem valor monetário
+  responses:
+    Error:
+      description: A operação não pôde ser concluída
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    AuthRequired:
+      description: A rota exige uma sessão autenticada
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    RateLimited:
+      description: Muitas tentativas de cadastro ou login
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    PaymentNotFound:
+      description: O pagamento não está disponível para a conta atual
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    GatewayError:
+      description: Falha ao iniciar ou simular o Pix no sandbox
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Session:
+      description: Estado da sessão
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Session'
+    SessionCookie:
+      description: Estado da sessão com atualização do cookie
+      headers:
+        Set-Cookie:
+          schema:
+            type: string
+          description: Cookie oficina.sid com HttpOnly e SameSite=Lax
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Session'
+    Payment:
+      description: Pagamento Pix simulado da conta
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [payment]
+            properties:
+              payment:
+                $ref: '#/components/schemas/Payment'
