@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Oficina Aberta</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/checkout.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Oficina Aberta</h1>
+      <p>Escolha uma oficina e teste a inscrição por Pix.</p>
+    </header>
+
+    <div class="checkout">
+      <form id="checkout-form">
+        <label for="workshop">Oficina</label>
+        <select id="workshop" name="workshopId" required disabled>
+          <option value="">Carregando oficinas…</option>
+        </select>
+        <p id="workshop-details"></p>
+        <button id="submit-payment" type="submit" disabled>Gerar Pix simulado</button>
+        <p id="feedback" role="status"></p>
+      </form>
+
+      <section class="receipt" aria-labelledby="payment-title">
+        <h2 id="payment-title">Seu Pix de teste</h2>
+        <p>Ambiente de demonstração. Nenhum dinheiro será movimentado.</p>
+        <div id="payment-details" hidden>
+          <p id="payment-status" tabindex="-1"></p>
+          <label for="pix-code">Código Pix simulado</label>
+          <textarea id="pix-code" rows="3" readonly></textarea>
+          <div id="simulation-actions" hidden>
+            <button type="button" data-status="approved">Simular aprovação</button>
+            <button type="button" data-status="declined">Simular recusa</button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

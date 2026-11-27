@@ -1,6 +1,7 @@
 import express from 'express';
 import { pool } from './db/pool.js';
 import { paymentsRouter } from './routes/payments.js';
+import { fileURLToPath } from 'node:url';
 
 export const app = express();
 
@@ -36,3 +37,5 @@ app.get('/api/workshops', async (_request, response) => {
 });
 
 app.use('/api/payments', paymentsRouter);
+const publicDirectory = fileURLToPath(new URL('../public/', import.meta.url));
+app.use(express.static(publicDirectory));
