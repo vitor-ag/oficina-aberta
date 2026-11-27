@@ -57,6 +57,38 @@ paymentsRouter.post('/', express.json({ limit: '8kb' }), async (request, respons
   }
 });
 
+const paymentIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+paymentsRouter.param('paymentId', (_request, response, next, paymentId) => {
+  if (!paymentIdPattern.test(paymentId)) {
+    return response.status(400).json({ error: 'Informe um ID de pagamento válido.' });
+  }
+
+  return next();
+});
+
+paymentsRouter.get('/:paymentId', async (request, response) => {
+  response.set('Cache-Control', 'no-store');
+
+  try {
+    const { rows: [payment] } = await pool.query(
+      `SELECT id, workshop_id, amount_cents, pix_code, status, created_at
+       FROM payments
+       WHERE id = $1`,
+      [request.params.paymentId],
+    );
+
+    if (!payment) {
+      return response.status(404).json({ error: 'Pagamento não encontrado.' });
+    }
+
+    return response.json({ payment });
+  } catch (error) {
+    console.error('Falha ao consultar pagamento:', error.message);
+    return response.status(500).json({ error: 'Não foi possível consultar o pagamento.' });
+  }
+});
+
 paymentsRouter.use((error, _request, response, next) => {
   if (error.type === 'entity.parse.failed') {
     return response.status(400).json({ error: 'Envie um JSON válido.' });
