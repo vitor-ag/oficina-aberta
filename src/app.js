@@ -1,5 +1,6 @@
 import express from 'express';
 import { pool } from './db/pool.js';
+import { paymentsRouter } from './routes/payments.js';
 
 export const app = express();
 
@@ -33,3 +34,5 @@ app.get('/api/workshops', async (_request, response) => {
     response.status(500).json({ error: 'Não foi possível listar as oficinas.' });
   }
 });
+
+app.use('/api/payments', paymentsRouter);
