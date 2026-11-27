@@ -1,5 +1,7 @@
 import { postJson, requestJson } from './api.js';
 import { initializeAuth } from './auth.js';
+import { formatDate, formatMoney, paymentStatusLabels } from './format.js';
+import { initializeHistory } from './history.js';
 
 const form = document.querySelector('#checkout-form');
 const workshopSelect = document.querySelector('#workshop');
@@ -13,26 +15,9 @@ const pixCode = document.querySelector('#pix-code');
 const simulationActions = document.querySelector('#simulation-actions');
 const simulationButtons = simulationActions.querySelectorAll('button');
 
-const statusLabels = {
-  pending: 'Aguardando simulação',
-  approved: 'Pagamento aprovado',
-  declined: 'Pagamento recusado',
-};
-
 let currentPayment = null;
 let currentUser = null;
 let checkoutBusy = false;
-
-const money = new Intl.NumberFormat('pt-BR', {
-  style: 'currency',
-  currency: 'BRL',
-});
-
-const date = new Intl.DateTimeFormat('pt-BR', {
-  dateStyle: 'medium',
-  timeStyle: 'short',
-  timeZone: 'America/Sao_Paulo',
-});
 
 const workshopsById = new Map();
 
@@ -62,10 +47,19 @@ function renderPayment(payment) {
 
   if (!payment) return;
 
-  const amount = money.format(payment.amount_cents / 100);
-  paymentStatus.textContent = `${amount} · ${statusLabels[payment.status]}`;
+  const amount = formatMoney(payment.amount_cents);
+  paymentStatus.textContent = `${amount} · ${paymentStatusLabels[payment.status]}`;
+  paymentStatus.dataset.state = payment.status;
   pixCode.value = payment.pix_code;
 }
+
+const paymentHistory = initializeHistory({
+  onOpen: openHistoryPayment,
+  onSessionExpired() {
+    showUser(null);
+    showFeedback('Sua sessão expirou. Entre novamente para continuar.', true);
+  },
+});
 
 const showUser = initializeAuth((user) => {
   if (currentUser?.id !== user?.id) {
@@ -76,6 +70,7 @@ const showUser = initializeAuth((user) => {
   currentUser = user;
   signInHint.hidden = Boolean(user);
   updateCheckoutControls();
+  paymentHistory.setUser(user?.id ?? null);
 });
 
 function handleCheckoutError(error, userId) {
@@ -88,12 +83,38 @@ function handleCheckoutError(error, userId) {
   showFeedback(error.message, true);
 }
 
-workshopSelect.addEventListener('change', () => {
+function updateWorkshopDetails() {
   const workshop = workshopsById.get(workshopSelect.value);
   workshopDetails.textContent = workshop
-    ? `${date.format(new Date(workshop.starts_at))}. ${workshop.description}`
+    ? `${formatDate(workshop.starts_at)}. ${workshop.description}`
     : '';
+}
 
+async function openHistoryPayment(paymentId) {
+  if (!currentUser || checkoutBusy) return;
+  const userId = currentUser.id;
+
+  setCheckoutBusy(true);
+  showFeedback('Consultando pagamento…');
+
+  try {
+    const { payment } = await requestJson(`/api/payments/${paymentId}`);
+    if (currentUser?.id !== userId) return;
+
+    workshopSelect.value = String(payment.workshop_id);
+    updateWorkshopDetails();
+    renderPayment(payment);
+    paymentStatus.focus();
+    showFeedback('');
+  } catch (error) {
+    handleCheckoutError(error, userId);
+  } finally {
+    setCheckoutBusy(false);
+  }
+}
+
+workshopSelect.addEventListener('change', () => {
+  updateWorkshopDetails();
   renderPayment(null);
   showFeedback('');
   updateCheckoutControls();
@@ -116,6 +137,7 @@ form.addEventListener('submit', async (event) => {
 
     renderPayment(payment);
     showFeedback('Pix de teste gerado.');
+    paymentHistory.refresh();
   } catch (error) {
     handleCheckoutError(error, userId);
   } finally {
@@ -140,7 +162,8 @@ for (const button of simulationButtons) {
 
       renderPayment(payment);
       paymentStatus.focus();
-      showFeedback(statusLabels[payment.status]);
+      showFeedback(paymentStatusLabels[payment.status]);
+      paymentHistory.refresh();
     } catch (error) {
       handleCheckoutError(error, userId);
     } finally {
@@ -157,7 +180,7 @@ try {
   for (const workshop of workshops) {
     const id = String(workshop.id);
     workshopsById.set(id, workshop);
-    const price = money.format(workshop.price_cents / 100);
+    const price = formatMoney(workshop.price_cents);
     workshopSelect.add(new Option(`${workshop.name} · ${price}`, id));
   }
 

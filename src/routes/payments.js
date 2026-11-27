@@ -62,6 +62,40 @@ paymentsRouter.post('/', express.json({ limit: '8kb' }), async (request, respons
 });
 
 const paymentIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const historyPageSize = 10;
+
+paymentsRouter.get('/', async (request, response) => {
+  const { before } = request.query;
+
+  if (before !== undefined && (typeof before !== 'string' || !paymentIdPattern.test(before))) {
+    return response.status(400).json({ error: 'O cursor do histórico é inválido.' });
+  }
+
+  try {
+    const { rows } = await pool.query(
+      `SELECT p.id, p.amount_cents, p.status, p.created_at, w.name AS workshop_name
+       FROM payments AS p
+       JOIN workshops AS w ON w.id = p.workshop_id
+       WHERE p.user_id = $1
+         AND ($2::uuid IS NULL OR (p.created_at, p.id) < (
+           SELECT created_at, id
+           FROM payments
+           WHERE id = $2 AND user_id = $1
+         ))
+       ORDER BY p.created_at DESC, p.id DESC
+       LIMIT $3`,
+      [request.session.user.id, before ?? null, historyPageSize + 1],
+    );
+
+    const payments = rows.slice(0, historyPageSize);
+    const nextCursor = rows.length > historyPageSize ? payments.at(-1).id : null;
+
+    return response.json({ payments, nextCursor });
+  } catch (error) {
+    console.error('Falha ao listar pagamentos:', error.message);
+    return response.status(500).json({ error: 'Não foi possível carregar o histórico.' });
+  }
+});
 
 paymentsRouter.param('paymentId', (_request, response, next, paymentId) => {
   if (!paymentIdPattern.test(paymentId)) {

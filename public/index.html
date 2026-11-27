@@ -9,9 +9,14 @@
 </head>
 <body>
   <main>
-    <header>
-      <h1>Oficina Aberta</h1>
-      <p>Escolha uma oficina e teste a inscrição por Pix.</p>
+    <header class="hero">
+      <div class="hero-content">
+        <h1>Oficina Aberta</h1>
+        <p>Oficinas de cerâmica, aquarela e encadernação.</p>
+        <a class="hero-link" href="#checkout-form">Ir para a inscrição</a>
+      </div>
+      <img class="hero-image" src="/images/atelier-ceramica.webp" width="1440" height="960"
+        alt="Mãos modelando uma tigela de argila em uma bancada de ateliê.">
     </header>
 
     <section class="account" aria-labelledby="account-title">
@@ -44,7 +49,8 @@
     </section>
 
     <div class="checkout">
-      <form id="checkout-form">
+      <form id="checkout-form" aria-labelledby="checkout-title">
+        <h2 id="checkout-title">Inscrição</h2>
         <label for="workshop">Oficina</label>
         <select id="workshop" name="workshopId" required disabled>
           <option value="">Carregando oficinas…</option>
@@ -57,7 +63,7 @@
 
       <section class="receipt" aria-labelledby="payment-title">
         <h2 id="payment-title">Seu Pix de teste</h2>
-        <p>Ambiente de demonstração. Nenhum dinheiro será movimentado.</p>
+        <p class="receipt-note">Ambiente de demonstração. Nenhum dinheiro será movimentado.</p>
         <div id="payment-details" hidden>
           <p id="payment-status" tabindex="-1"></p>
           <label for="pix-code">Código Pix simulado</label>
@@ -69,6 +75,13 @@
         </div>
       </section>
     </div>
+
+    <section id="payment-history" class="history" aria-labelledby="history-title" hidden>
+      <h2 id="history-title">Histórico de pagamentos</h2>
+      <p id="history-feedback" role="status"></p>
+      <ul id="history-list" class="history-list"></ul>
+      <button id="history-more" class="secondary-button" type="button" hidden>Carregar mais</button>
+    </section>
   </main>
 </body>
 </html>
