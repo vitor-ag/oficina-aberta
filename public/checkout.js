@@ -1,6 +1,10 @@
+import { postJson, requestJson } from './api.js';
+import { initializeAuth } from './auth.js';
+
 const form = document.querySelector('#checkout-form');
 const workshopSelect = document.querySelector('#workshop');
 const workshopDetails = document.querySelector('#workshop-details');
+const signInHint = document.querySelector('#checkout-sign-in');
 const submitButton = document.querySelector('#submit-payment');
 const feedback = document.querySelector('#feedback');
 const paymentDetails = document.querySelector('#payment-details');
@@ -16,6 +20,8 @@ const statusLabels = {
 };
 
 let currentPayment = null;
+let currentUser = null;
+let checkoutBusy = false;
 
 const money = new Intl.NumberFormat('pt-BR', {
   style: 'currency',
@@ -35,15 +41,18 @@ function showFeedback(message, isError = false) {
   feedback.dataset.error = String(isError);
 }
 
-async function requestJson(url, options) {
-  const response = await fetch(url, options);
-  const data = await response.json().catch(() => null);
+function updateCheckoutControls() {
+  workshopSelect.disabled = checkoutBusy || workshopsById.size === 0;
+  submitButton.disabled = checkoutBusy || !currentUser || !workshopsById.has(workshopSelect.value);
 
-  if (!response.ok || !data) {
-    throw new Error(data?.error ?? 'Falha na comunicação com a API.');
+  for (const button of simulationButtons) {
+    button.disabled = checkoutBusy || !currentUser;
   }
+}
 
-  return data;
+function setCheckoutBusy(busy) {
+  checkoutBusy = busy;
+  updateCheckoutControls();
 }
 
 function renderPayment(payment) {
@@ -58,73 +67,84 @@ function renderPayment(payment) {
   pixCode.value = payment.pix_code;
 }
 
+const showUser = initializeAuth((user) => {
+  if (currentUser?.id !== user?.id) {
+    renderPayment(null);
+    showFeedback('');
+  }
+
+  currentUser = user;
+  signInHint.hidden = Boolean(user);
+  updateCheckoutControls();
+});
+
+function handleCheckoutError(error, userId) {
+  if (currentUser?.id !== userId) return;
+
+  if (error.status === 401) {
+    showUser(null);
+  }
+
+  showFeedback(error.message, true);
+}
+
 workshopSelect.addEventListener('change', () => {
   const workshop = workshopsById.get(workshopSelect.value);
   workshopDetails.textContent = workshop
     ? `${date.format(new Date(workshop.starts_at))}. ${workshop.description}`
     : '';
 
-  submitButton.disabled = !workshop;
   renderPayment(null);
   showFeedback('');
+  updateCheckoutControls();
 });
 
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
 
   const workshop = workshopsById.get(workshopSelect.value);
-  if (!workshop) return;
+  if (!workshop || !currentUser || checkoutBusy) return;
+  const userId = currentUser.id;
 
-  submitButton.disabled = true;
-  workshopSelect.disabled = true;
+  setCheckoutBusy(true);
   renderPayment(null);
   showFeedback('Gerando Pix simulado…');
 
   try {
-    const { payment } = await requestJson('/api/payments', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ workshopId: workshop.id }),
-    });
+    const { payment } = await postJson('/api/payments', { workshopId: workshop.id });
+    if (currentUser?.id !== userId) return;
 
     renderPayment(payment);
     showFeedback('Pix de teste gerado.');
   } catch (error) {
-    showFeedback(error.message, true);
+    handleCheckoutError(error, userId);
   } finally {
-    workshopSelect.disabled = false;
-    submitButton.disabled = false;
+    setCheckoutBusy(false);
   }
 });
 
 for (const button of simulationButtons) {
   button.addEventListener('click', async () => {
-    if (currentPayment?.status !== 'pending') return;
+    if (currentPayment?.status !== 'pending' || !currentUser || checkoutBusy) return;
 
     const { id } = currentPayment;
     const status = button.dataset.status;
+    const userId = currentUser.id;
 
-    workshopSelect.disabled = true;
-    submitButton.disabled = true;
-    for (const action of simulationButtons) action.disabled = true;
+    setCheckoutBusy(true);
     showFeedback('Simulando pagamento…');
 
     try {
-      const { payment } = await requestJson(`/api/payments/${id}/simulate`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status }),
-      });
+      const { payment } = await postJson(`/api/payments/${id}/simulate`, { status });
+      if (currentUser?.id !== userId) return;
 
       renderPayment(payment);
       paymentStatus.focus();
       showFeedback(statusLabels[payment.status]);
     } catch (error) {
-      showFeedback(error.message, true);
+      handleCheckoutError(error, userId);
     } finally {
-      workshopSelect.disabled = false;
-      submitButton.disabled = false;
-      for (const action of simulationButtons) action.disabled = false;
+      setCheckoutBusy(false);
     }
   });
 }
@@ -141,7 +161,7 @@ try {
     workshopSelect.add(new Option(`${workshop.name} · ${price}`, id));
   }
 
-  workshopSelect.disabled = workshops.length === 0;
+  updateCheckoutControls();
 
   if (workshops.length === 0) {
     showFeedback('Nenhuma oficina está disponível agora.');

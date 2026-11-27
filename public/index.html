@@ -14,6 +14,35 @@
       <p>Escolha uma oficina e teste a inscrição por Pix.</p>
     </header>
 
+    <section class="account" aria-labelledby="account-title">
+      <h2 id="account-title">Entrar</h2>
+      <form id="auth-form">
+        <fieldset id="auth-fields" disabled>
+          <div class="account-fields">
+            <div>
+              <label for="account-email">E-mail</label>
+              <input id="account-email" name="email" type="email" autocomplete="username" maxlength="254" required>
+            </div>
+            <div>
+              <label for="account-password">Senha</label>
+              <input id="account-password" name="password" type="password" autocomplete="current-password"
+                minlength="15" maxlength="128" aria-describedby="password-help" required>
+              <small id="password-help" hidden>Use de 15 a 128 caracteres.</small>
+            </div>
+          </div>
+          <div class="account-actions">
+            <button id="auth-submit" type="submit">Entrar</button>
+            <button id="auth-mode" class="secondary-button" type="button">Criar conta</button>
+          </div>
+        </fieldset>
+      </form>
+      <div id="signed-in" hidden>
+        <p id="signed-in-email"></p>
+        <button id="sign-out" class="secondary-button" type="button">Sair</button>
+      </div>
+      <p id="auth-feedback" role="status"></p>
+    </section>
+
     <div class="checkout">
       <form id="checkout-form">
         <label for="workshop">Oficina</label>
@@ -21,6 +50,7 @@
           <option value="">Carregando oficinas…</option>
         </select>
         <p id="workshop-details"></p>
+        <p id="checkout-sign-in">Entre ou crie uma conta para gerar o Pix.</p>
         <button id="submit-payment" type="submit" disabled>Gerar Pix simulado</button>
         <p id="feedback" role="status"></p>
       </form>

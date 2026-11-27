@@ -1,9 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import express from 'express';
+import { requireAuth } from '../auth/session.js';
 import { pool } from '../db/pool.js';
 import { createPixPayment, simulatePixPayment } from '../gateways/juntos-se-faz.js';
 
 export const paymentsRouter = express.Router();
+
+paymentsRouter.use(requireAuth);
 
 paymentsRouter.post('/', express.json({ limit: '8kb' }), async (request, response) => {
   const workshopId = request.body?.workshopId;
@@ -37,8 +40,8 @@ paymentsRouter.post('/', express.json({ limit: '8kb' }), async (request, respons
 
     const { rows: [payment] } = await pool.query(
       `INSERT INTO payments (
-        id, workshop_id, amount_cents, gateway_payment_id, pix_code, status
-      ) VALUES ($1, $2, $3, $4, $5, $6)
+        id, workshop_id, amount_cents, gateway_payment_id, pix_code, status, user_id
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7)
       RETURNING id, workshop_id, amount_cents, pix_code, status, created_at`,
       [
         paymentId,
@@ -47,6 +50,7 @@ paymentsRouter.post('/', express.json({ limit: '8kb' }), async (request, respons
         gatewayPayment.gatewayPaymentId,
         gatewayPayment.pixCode,
         gatewayPayment.status,
+        request.session.user.id,
       ],
     );
 
@@ -68,14 +72,12 @@ paymentsRouter.param('paymentId', (_request, response, next, paymentId) => {
 });
 
 paymentsRouter.get('/:paymentId', async (request, response) => {
-  response.set('Cache-Control', 'no-store');
-
   try {
     const { rows: [payment] } = await pool.query(
       `SELECT id, workshop_id, amount_cents, pix_code, status, created_at
        FROM payments
-       WHERE id = $1`,
-      [request.params.paymentId],
+       WHERE id = $1 AND user_id = $2`,
+      [request.params.paymentId, request.session.user.id],
     );
 
     if (!payment) {
@@ -95,6 +97,7 @@ paymentsRouter.post(
   async (request, response) => {
     const { paymentId } = request.params;
     const status = request.body?.status;
+    const userId = request.session.user.id;
 
     if (status !== 'approved' && status !== 'declined') {
       return response.status(400).json({ error: 'Informe approved ou declined.' });
@@ -102,8 +105,8 @@ paymentsRouter.post(
 
     try {
       const { rows: [currentPayment] } = await pool.query(
-        'SELECT gateway_payment_id, status FROM payments WHERE id = $1',
-        [paymentId],
+        'SELECT gateway_payment_id, status FROM payments WHERE id = $1 AND user_id = $2',
+        [paymentId, userId],
       );
 
       if (!currentPayment) {
@@ -129,9 +132,9 @@ paymentsRouter.post(
       const { rows: [payment] } = await pool.query(
         `UPDATE payments
          SET status = $2
-         WHERE id = $1 AND status = 'pending'
+         WHERE id = $1 AND user_id = $3 AND status = 'pending'
          RETURNING id, workshop_id, amount_cents, pix_code, status, created_at`,
-        [paymentId, confirmedStatus],
+        [paymentId, confirmedStatus, userId],
       );
 
       if (!payment) {
@@ -145,15 +148,3 @@ paymentsRouter.post(
     }
   },
 );
-
-paymentsRouter.use((error, _request, response, next) => {
-  if (error.type === 'entity.parse.failed') {
-    return response.status(400).json({ error: 'Envie um JSON válido.' });
-  }
-
-  if (error.type === 'entity.too.large') {
-    return response.status(413).json({ error: 'O corpo da requisição é muito grande.' });
-  }
-
-  return next(error);
-});

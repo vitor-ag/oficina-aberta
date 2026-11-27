@@ -12,7 +12,10 @@
     "db:migrate": "node --env-file-if-exists=.env src/db/migrate.js"
   },
   "dependencies": {
+    "connect-pg-simple": "^10.0.0",
     "express": "^5.3.0",
+    "express-rate-limit": "^8.7.5",
+    "express-session": "^1.19.0",
     "node-pg-migrate": "7.6.1",
     "pg": "^8.23.1"
   }

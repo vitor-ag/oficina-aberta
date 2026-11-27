@@ -30,6 +30,41 @@ h2 {
   margin-top: 0;
 }
 
+.account {
+  margin-bottom: 2rem;
+  padding-bottom: 1.5rem;
+  border-bottom: 1px solid #63748b;
+}
+
+.account fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.account-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  max-width: 40rem;
+}
+
+.account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+#signed-in-email {
+  overflow-wrap: anywhere;
+}
+
+#auth-feedback:empty {
+  display: none;
+}
+
 .checkout {
   display: grid;
   grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
@@ -50,6 +85,7 @@ label {
 }
 
 select,
+input,
 button,
 textarea {
   font: inherit;
@@ -57,6 +93,7 @@ textarea {
 }
 
 select,
+input,
 textarea {
   width: 100%;
   padding: 0.65rem;
@@ -84,7 +121,8 @@ button:disabled {
   outline-offset: 3px;
 }
 
-#feedback[data-error="true"] {
+#feedback[data-error="true"],
+#auth-feedback[data-error="true"] {
   color: #9c2222;
 }
 
@@ -95,6 +133,7 @@ button:disabled {
   margin-top: 0.75rem;
 }
 
+.secondary-button,
 #simulation-actions [data-status="declined"] {
   border: 1px solid #244b90;
   background: #fff;
@@ -102,7 +141,8 @@ button:disabled {
 }
 
 @media (max-width: 42rem) {
-  .checkout {
+  .checkout,
+  .account-fields {
     grid-template-columns: 1fr;
   }
 }
