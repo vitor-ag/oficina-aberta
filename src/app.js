@@ -18,3 +18,18 @@ app.get('/api/ready', async (_request, response) => {
     response.status(503).json({ status: 'unavailable' });
   }
 });
+
+app.get('/api/workshops', async (_request, response) => {
+  try {
+    const { rows } = await pool.query(`
+      SELECT id, name, description, starts_at, price_cents
+      FROM workshops
+      ORDER BY starts_at, id
+    `);
+
+    response.json({ workshops: rows });
+  } catch (error) {
+    console.error('Falha ao listar oficinas:', error.message);
+    response.status(500).json({ error: 'Não foi possível listar as oficinas.' });
+  }
+});
